@@ -16,7 +16,7 @@ export class Stage {
     this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; const sc = this.sun.shadow; sc.mapSize.set(2048, 2048); sc.camera.left = -13; sc.camera.right = 13; sc.camera.top = 9; sc.camera.bottom = -9; sc.camera.near = 1; sc.camera.far = 46; sc.bias = -0.0012; sc.normalBias = 0.035; sc.radius = 3;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x222222, 1); this.scene.add(this.sun, this.sun.target, this.hemi);
     this.light = new LightField(); U.uFieldC.value = this.light.rt.textures[0]; U.uFieldD.value = this.light.rt.textures[1];
-    this.hour = 0; this.scale = 1; this.maxDpr = opt.maxDpr || 2; this.quality = 1;
+    this.hour = 0; this.scale = 1; this.maxDpr = opt.maxDpr || 2; this.maxPixels = opt.maxPixels || 3.2e6; this.quality = 1;
     this.look = new THREE.Vector3(0, 0, 0); this.shake = 0; this.view = { yaw: 0, pitch: 0.92, dist: 24, x: 0, z: 0, y: 0 }; this.cur = { ...this.view }; this.fade = 0; this.flash = 0;
     this.makePost(); this.resize();
   }
@@ -35,7 +35,7 @@ export class Stage {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mOut); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera();
   }
   resize(w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight) {
-    const dpr = Math.min(this.maxDpr, globalThis.devicePixelRatio || 1) * this.scale; this.w = w; this.h = h; this.gl.setPixelRatio(1); const W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr)); if (W === this.W && H === this.H) return; this.W = W; this.H = H; this.gl.setSize(W, H, false); this.main.setSize(W, H); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+    const dpr = Math.min(this.maxDpr, globalThis.devicePixelRatio || 1, Math.sqrt(this.maxPixels / (w * h))) * this.scale; this.w = w; this.h = h; this.gl.setPixelRatio(1); const W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr)); if (W === this.W && H === this.H) return; this.W = W; this.H = H; this.dirty = true; this.gl.setSize(W, H, false); this.main.setSize(W, H); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
     let bw = W >> 1, bh = H >> 1; for (const p of this.b) { bw = Math.max(2, bw >> 1); bh = Math.max(2, bh >> 1); p[0].setSize(bw, bh); p[1].setSize(bw, bh); }
   }
   setHour(t) {

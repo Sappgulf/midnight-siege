@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { U } from './materials.js';
 
-function atlas() {
+let sheet; function atlas() {
+  if (sheet) return sheet;
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
   const cell = (i, fn) => { g.save(); g.translate((i % 4) * 128 + 64, Math.floor(i / 4) * 128 + 64); fn(); g.restore(); };
   const rad = (r, st) => { const q = g.createRadialGradient(0, 0, 0, 0, 0, r); for (const [t, a] of st) q.addColorStop(t, `rgba(255,255,255,${a})`); g.fillStyle = q; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); };
@@ -14,7 +15,7 @@ function atlas() {
   cell(5, () => { g.strokeStyle = '#fff'; g.lineWidth = 8; g.beginPath(); g.arc(0, 0, 50, 0, 7); g.stroke(); });
   cell(6, () => { g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? 14 : 52, a = i * Math.PI / 4; g.lineTo(Math.sin(a) * r, -Math.cos(a) * r); } g.fill(); });
   cell(7, () => { g.fillStyle = '#fff'; g.beginPath(); [[-30, -20], [8, -34], [34, 4], [14, 32], [-26, 24]].forEach((p) => g.lineTo(...p)); g.fill(); });
-  const t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
+  const t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return (sheet = t);
 }
 const VS = /* glsl */`
 attribute vec4 aP; attribute vec4 aC; attribute vec3 aS; varying vec2 vUv; varying vec4 vC;

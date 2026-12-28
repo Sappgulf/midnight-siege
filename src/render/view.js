@@ -24,9 +24,9 @@ class Herd { // one kind of creature, drawn in a single call
 
 export class View {
   constructor(stage, game, opt = {}) {
-    this.st = stage; this.g = game; this.opt = opt; this.root = new THREE.Group(); stage.scene.add(this.root); this.world = new World(game.road, stage.gl); this.root.add(this.world.group); this.world.ground.renderOrder = -10; const M = this.M = sharedMats(); this.cm = paint({ creature: true, name: 'foe', rim: 1.6 }); this.cs = shadowPaint({ creature: true });
+    this.st = stage; this.g = game; this.opt = opt; this.root = new THREE.Group(); stage.scene.add(this.root); this.world = new World(game.road, stage.gl); this.root.add(this.world.group); this.world.ground.renderOrder = 6; if (this.world.grass) this.world.grass.renderOrder = 5; const M = this.M = sharedMats(); this.cm = M.foe ||= paint({ creature: true, name: 'foe', rim: 1.6 }); this.cs = M.foeShade ||= shadowPaint({ creature: true });
     this.fx = new Fx(this.root); this.herds = {}; this.tw = new Map(); this.hour = game.hourAt(); this.ghost = null; this.hover = null; this.words = []; this.ambient = 0; this.pulses = []; this.sel = null; this.order = null; this.shownDark = game.darkness; this.dist = 20;
-    const w = this.world, k = game.keep; this.kx = k.x + 0.75; this.kz = k.z; this.ky = w.height(this.kx, this.kz); this.mesh(gatehouse(), this.kx, this.ky, this.kz); this.flameMat = paint({ name: 'flame', rim: 0 }); this.flame = this.mesh(this.tint(gatehouse('flame'), '#ffb648'), this.kx, this.ky + 1.95, this.kz, 0, this.flameMat); this.flame.castShadow = false;
+    const w = this.world, k = game.keep; this.kx = k.x + 0.75; this.kz = k.z; this.ky = w.height(this.kx, this.kz); this.mesh(gatehouse(), this.kx, this.ky, this.kz); this.flameMat = M.flame ||= paint({ name: 'flame', rim: 0 }); this.flame = this.mesh(this.tint(gatehouse('flame'), '#ffb648'), this.kx, this.ky + 1.95, this.kz, 0, this.flameMat); this.flame.castShadow = false;
     this.posts = game.posts.map((p) => { const n = game.nearestRoad(p.x, p.z), r = Math.atan2(n.x - p.x, n.z - p.z) - Math.PI / 2, y = w.height(p.x, p.z); this.mesh(lanternPost('post'), p.x, y, p.z, r).scale.setScalar(1.15); this.mesh(lanternPost('cage'), p.x, y, p.z, r).scale.setScalar(1.15); const gm = new THREE.MeshBasicMaterial({ color: 0x000000 }), gl = this.mesh(lanternPost('glass'), p.x, y, p.z, r, gm); gl.scale.setScalar(1.15); gl.castShadow = false; return { gm, lx: p.x + Math.cos(r) * 0.39, lz: p.z - Math.sin(r) * 0.39, y: y + 1.21, on: p.lit ? 1 : 0 }; });
     const inst = (geo) => { const g = geo.clone(), a = new THREE.InstancedBufferAttribute(new Float32Array(4), 4), h = new THREE.InstancedBufferAttribute(new Float32Array(4), 4); g.setAttribute('aAnim', a); g.setAttribute('aHue', h); const m = new THREE.InstancedMesh(g, this.cm, 1); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = this.cs; m.frustumCulled = false; this.root.add(m); return { m, a, h }; };
     this.sera = inst(sera()); this.arm = inst(sera('arm')); this.sh = {}; const sg = shots(); for (const q in sg) { const m = new THREE.InstancedMesh(sg[q].clone(), M.solid, 60); m.frustumCulled = false; m.castShadow = true; m.customDepthMaterial = M.shade; m.count = 0; this.root.add(m); this.sh[q] = m; } this.trail = 0; stage.setHour(this.hour);
@@ -34,7 +34,10 @@ export class View {
   mesh(g, x, y, z, r = 0, mat = this.M.solid) { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.rotation.y = r; o.castShadow = o.receiveShadow = true; o.customDepthMaterial = this.M.shade; this.root.add(o); return o; }
   tint(g, c) { const q = C(c), a = g.attributes.color; for (let i = 0; i < a.count; i++) a.setXYZ(i, q.r, q.g, q.b); return g; }
   gy(x, z, y = 0) { return y > 0.05 ? y : this.world.height(x, z); }
-  dispose() { this.st.scene.remove(this.root); this.world.dispose(); this.root.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); }
+  dispose() { // hand everything back: a phone that visits all eight roads must not run out of room
+    const keep = new Set([...Object.values(this.M), this.cm, this.cs, this.flameMat]); this.st.scene.remove(this.root); this.world.dispose();
+    this.root.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); if (o.material && !keep.has(o.material)) o.material.dispose(); });
+  }
   say(text, x, y, z, cls = '') { this.words.push({ text, x, y, z, cls, born: performance.now() }); }
   // ---- what just happened
   onEvent(e) {
