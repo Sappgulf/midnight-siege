@@ -2,7 +2,7 @@
 import { ROADS } from './sim/roads.js';
 import { CHARMS } from './sim/data.js';
 const KEY = 'midnight-siege.v1', OLD = 'emberline-watch';
-const blank = () => ({ v: 1, stars: {}, hard: {}, marks: 0, perks: { purse: 0, wall: 0, whet: 0, rest: 0, reach: 0 }, keeps: [], keep: null, endless: {}, daily: {}, crew: null, seen: {}, last: 0, opt: { sound: 0.8, music: 0.6, quality: 'auto', shake: true, auto: false } });
+const blank = () => ({ v: 1, stars: {}, hard: {}, marks: 0, perks: { purse: 0, wall: 0, whet: 0, rest: 0, reach: 0 }, keeps: [], keep: null, endless: {}, daily: {}, crew: null, seen: {}, last: 0, run: null, opt: { sound: 0.8, music: 0.6, quality: 'auto', shake: true, auto: false } });
 export function load(store = globalThis.localStorage) {
   let s = blank(); try { const raw = store.getItem(KEY); if (raw) { const d = JSON.parse(raw); if (!d || typeof d !== 'object' || Array.isArray(d)) return s; s = { ...s, ...d, perks: { ...s.perks, ...d.perks }, opt: { ...s.opt, ...d.opt } }; s.keeps = (Array.isArray(s.keeps) ? s.keeps : []).filter((k) => CHARMS[k]); if (!s.keeps.includes(s.keep)) s.keep = null; if (!s.stars || Array.isArray(s.stars)) s.stars = {}; } else migrate(s, store.getItem(OLD)); } catch { /* a broken save starts fresh */ } return s;
 }

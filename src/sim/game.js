@@ -13,7 +13,7 @@ export class Game {
     this.hard = !!o.hard; this.endless = !!o.endless; this.omen = o.omen || null; this.perks = { purse: 0, wall: 0, whet: 0, rest: 0, reach: 0, ...(o.perks || {}) };
     this.crew = o.crew || TOWER_ORDER.slice(0, 6); this.charms = new Set(); this.events = []; this.t = 0; this.id = 1;
     this.gold = ROAD_GOLD[this.roadIndex] + this.perks.purse * 20; this.maxFlame = (this.hard ? 10 : 20) + this.perks.wall; this.flame = this.maxFlame; this.wave = 0; this.phase = 'build'; this.towers = []; this.foes = []; this.shots = []; this.pools = []; this.queue = []; this.grid = new Map();
-    this.waves = this.endless ? [] : WAVES[this.road.id]; this.total = this.endless ? Infinity : this.waves.length; this.score = 0; this.kills = 0; this.reacts = {}; this.reactN = 0; this.snuffed = 0; this.charmOffer = null; this.leaked = 0; this.early = 0;
+    this.waves = this.endless ? [] : WAVES[this.road.id]; this.total = this.endless ? Infinity : this.waves.length; this.score = 0; this.kills = 0; this.reacts = {}; this.reactN = 0; this.snuffed = 0; this.charmOffer = null; this.leaked = 0; this.early = 0; this.gifts = 0;
     this.oilMax = ROAD_OIL[this.roadIndex] - (this.omen === 'thin' ? 1 : 0); this.posts = this.road.posts.map(([x, z], i) => ({ i, x, z, lit: false, fade: 0, snuff: 0, want: false, dim: 1 })); for (const i of this.road.lit) if (this.oilUsed() < this.oilMax) this.posts[i].lit = true;
     const e = this.lanes[0].at(1e9, 0, {}); this.keep = { x: e.x, z: e.z }; const s = this.lanes[0].at(this.lanes[0].len * 0.55, 0.9, {}); this.sera = { x: s.x, z: s.z, tx: s.x, tz: s.z, a: 0, hp: 100, down: 0, cd: 0, job: null, work: 0, walk: 0, hold: [], swing: 0 };
     this.horn = { cd: 0, max: 26, on: 0 }; this.flare = { cd: 0, max: 34, on: 0 }; this.lightSrc = []; this.buildable = o.buildable || this.findTiles(); this.tiles = new Set(this.buildable.map(([c, r]) => c + ',' + r)); this.goldAcc = 0; this.blackout = 0;
@@ -50,20 +50,20 @@ export class Game {
     const n = this.nearestRoad(t.x, t.z); t.a = Math.atan2(n.x - t.x, n.z - t.z); this.towers.push(t); this.grid.set(c + ',' + r, t); this.refresh(); this.emit('build', { tower: t }); return t;
   }
   upCost(t) { return t.level >= 4 ? Infinity : Math.round(TOWERS[t.kind].cost * (TOWERS[t.kind].up || 1) * COST_L[t.level] * (this.charms.has('adze') ? 0.85 : 1) / 5) * 5; }
-  upgrade(t, branch = null) { const c = this.upCost(t); if (t.level >= 4 || (t.level === 3 && !branch)) return false; if (this.gold < c) { this.emit('poor'); return false; } this.gold -= c; t.spent += c; t.level++; if (t.level === 4) t.branch = branch; this.refresh(); this.emit('upgrade', { tower: t }); return true; }
+  upgrade(t, branch = null) { const c = this.upCost(t); if (!this.towers.includes(t) || t.level >= 4 || (t.level === 3 && !branch)) return false; if (this.gold < c) { this.emit('poor'); return false; } this.gold -= c; t.spent += c; t.level++; if (t.level === 4) t.branch = branch; this.refresh(); this.emit('upgrade', { tower: t }); return true; }
   sellValue(t) { return Math.floor(t.spent * (this.phase === 'build' && this.t - t.born < 12 ? 1 : 0.7)); }
-  sell(t) { this.gold += this.sellValue(t); this.towers.splice(this.towers.indexOf(t), 1); this.grid.delete(t.c + ',' + t.r); this.refresh(); this.emit('sell', { x: t.x, z: t.z, c: t.c, r: t.r }); }
+  sell(t) { const i = this.towers.indexOf(t); if (i < 0) return false; const gold = this.sellValue(t); this.gold += gold; this.towers.splice(i, 1); this.grid.delete(t.c + ',' + t.r); this.refresh(); this.emit('sell', { x: t.x, z: t.z, c: t.c, r: t.r, gold }); return true; }
   nearestRoad(x, z) { let b = null; for (const l of this.lanes) { const n = l.nearest(x, z, 2); if (!b || n.d < b.d) b = { ...n, lane: l }; } const p = b.lane.at(b.s, 0, {}); return { x: p.x, z: p.z, d: b.d, s: b.s, lane: b.lane, y: p.y }; }
   // ---- light
   lit(x, z) { if (!this.darkness || this.flare.on > 0) return true; for (const s of this.lightSrc) if ((s[0] - x) ** 2 + (s[1] - z) ** 2 < s[2]) return true; return false; }
   gatherLight() {
     const L = this.lightSrc; L.length = 0; const R = this.lampR(), glooms = this.foes.filter((f) => f.kind === 'gloam');
-    for (const p of this.posts) { let d = 1; for (const g of glooms) { const q = Math.hypot(g.x - p.x, g.z - p.z); if (q < 2.4) d = Math.min(d, 0.35); } p.dim += (d - p.dim) * 0.15; if (p.lit && this.blackout <= 0) L.push([p.x, p.z, (R * p.dim) ** 2]); }
+    for (const p of this.posts) { if (p.snuff > 0 && this.t - (p.nag ?? -9) > 0.4) p.snuff = Math.max(0, p.snuff - TICK * 0.8); let d = 1; for (const g of glooms) { const q = Math.hypot(g.x - p.x, g.z - p.z); if (q < 2.4) d = Math.min(d, 0.35); } p.dim += (d - p.dim) * 0.15; if (p.lit && this.blackout <= 0) L.push([p.x, p.z, (R * p.dim) ** 2]); }
     if (this.sera.down <= 0) L.push([this.sera.x, this.sera.z, SERA_R ** 2]); L.push([this.keep.x + 0.6, this.keep.z, 2.4 ** 2]);
     for (const t of this.towers) { const r = { cinder: 1.7, spark: 1.35, ward: 1.55, frost: 1.05 }[t.kind]; if (r) L.push([t.x, t.z, r * r]); } for (const p of this.pools) if (p.fire > 0) { const r = p.r + (p.bright ? 1.3 : 0.7); L.push([p.x, p.z, r * r]); }
   }
   tapPost(i) {
-    const p = this.posts[i]; if (p.lit) { const others = this.posts.length > this.oilMax; if (!others) return 'full'; p.lit = false; p.snuff = 0; this.emit('douse', { post: i }); return 'doused'; }
+    const p = this.posts[i]; if (p.lit) { if (this.oilUsed() < Math.min(this.oilMax, this.posts.length) || this.posts.length <= this.oilMax) { this.sendSera(p.x + 0.32, p.z + 0.3); return 'guard'; } p.lit = false; p.snuff = 0; this.emit('douse', { post: i }); return 'doused'; }
     if (p.want) { p.want = false; if (this.sera.job === i) this.sera.job = null; return 'off'; }
     if (this.oilUsed() >= this.oilMax) { this.emit('nooil'); return 'oil'; } p.want = true; if (this.sera.job == null) this.nextJob(); this.emit('order', { x: p.x, z: p.z }); return 'going';
   }
@@ -78,7 +78,7 @@ export class Game {
   incoming(w = this.wave) { const p = this.plan(w); if (!p) return []; const m = new Map(); for (const [k, n] of p) m.set(k, (m.get(k) || 0) + n); return [...m]; }
   canSend() { return (this.phase === 'build' || (this.phase === 'wave' && this.queue.length === 0 && this.wave + 1 < this.total && !this.foes.some((f) => f.d.boss))) && !this.charmOffer; }
   send() {
-    if (!this.canSend()) return false; if (this.phase === 'wave') { const left = this.foes.length; const g = 10 + Math.min(30, left * 3); this.gold += g; this.score += g * 5; this.early++; this.wave++; this.emit('early', { gold: g }); }
+    if (!this.canSend()) return false; if (this.phase === 'wave') { const left = this.foes.length; const g = this.wavePay() + 10 + Math.min(30, left * 3); this.gold += g; this.score += g * 5; this.early++; this.wave++; this.emit('early', { gold: g }); }
     this.phase = 'wave'; const w = this.wave; for (const [k, n, gap, at, lane] of this.plan(w)) for (let i = 0; i < n; i++) this.queue.push(k === 'grub' ? { k, at: this.t + 0.4 + at + (i >> 1) * Math.max(1.05, gap * 2) + (i % 2) * 0.42, lane: lane ?? (i >> 1) % this.lanes.length, w, off: i % 2 ? 0.23 : -0.23 } : { k, at: this.t + 0.4 + at + i * gap, lane: lane ?? i % this.lanes.length, w }); this.queue.sort((a, b) => a.at - b.at); for (const t of this.towers) { t.fresh = true; } this.emit('wave', { wave: w, dark: this.darkness && w === 2 && !this.hard, midnight: this.midnight }); if (this.omen === 'x') this.omen = null; return true;
   }
   hpMul(w) { const b = ROAD_HP[this.roadIndex]; return (this.endless ? (1 + w * 0.13 + w * w * 0.012) * b : b * (1 + w * 0.13)) * (this.hard ? 1.25 : 1) * (this.omen === 'blood' ? 1.2 : 1); }
@@ -90,7 +90,7 @@ export class Game {
   move(f, ds) { f.s = Math.max(0, f.s + ds); const p = f.lane.at(f.s, f.off, P); f.x = p.x; f.z = p.z; f.y = p.y; f.a = p.a; }
   // ---- hits
   hurt(f, n, src, o = {}) {
-    if (f.hp <= 0) return 0; if (f.fake) { if (o.type !== 'dot') { this.pop(f); } return 0; }
+    if (f.gone || f.hp <= 0) return 0; if (f.fake) { if (o.type !== 'dot') { this.pop(f); } return 0; }
     if (o.type === 'fire' || o.type === 'burn') { if (f.kind === 'cinderhide') { f.hp = Math.min(f.max, f.hp + n * 0.5); return 0; } if (f.kind === 'crown') n *= 1.5; } if (o.type === 'frost' && f.kind === 'cinderhide') n *= 2; if (o.brk && f.d.boss) n *= 1.5;
     let a = o.pierce ? 0 : f.armor * (f.curl > 0 ? 3 : 1); let d = Math.max(n * 0.22, n - a); if (f.curl > 0) d *= 0.35; if (f.mark > 0) d *= 1.2; const real = Math.min(f.hp, d); f.hp -= d; f.flash = Math.min(1, f.flash + 0.35 + d / f.max); if (src) src.dmg += real;
     if (f.kind === 'ashfang' && !f.howled) { f.howled = true; for (const q of this.foes) if (Math.hypot(q.x - f.x, q.z - f.z) < 2.4) q.haste = 3; this.emit('howl', { foe: f }); }
@@ -103,7 +103,7 @@ export class Game {
     g = Math.max(1, Math.round(g)); this.gold += g; this.kills++; this.score += Math.round(f.d.hp * 0.5) + (f.d.boss ? 1000 : 0); if (src) src.kills++; this.emit('die', { foe: f, gold: g });
     if (f.d.boss) { for (const q of this.foes) if (q.fake) this.pop(q); }
   }
-  splash(x, z, r, fn, air = true) { for (const f of this.foes) if (f.hp > 0 && (air || !f.d.fly) && Math.hypot(f.x - x, f.z - z) < r + f.d.r * 0.6) fn(f, Math.hypot(f.x - x, f.z - z) / r); }
+  splash(x, z, r, fn, air = true) { for (const f of this.foes) if (f.hp > 0 && !f.gone && (air || !f.d.fly) && Math.hypot(f.x - x, f.z - z) < r + f.d.r * 0.6) fn(f, Math.hypot(f.x - x, f.z - z) / r); }
   react(kind, f, src, n) {
     if (f.react > 0 || f.gone && kind !== 'blaze') return false; f.react = 1.4; const m = (this.charms.has('bell') ? 1.5 : 1) * (this.omen === 'thin' ? 2 : 1); this.reacts[kind] = (this.reacts[kind] || 0) + 1; this.reactN++; this.score += 25; this.emit('react', { kind, x: f.x, y: f.y + 0.7, z: f.z });
     if (kind === 'shatter') { f.chill = 0; if (f.kind === 'ironback' && f.armor > 0) { f.armor = Math.max(0, f.armor - 4); this.emit('crack', { foe: f }); } this.hurt(f, n * 0.6 * m, src, { pierce: true }); this.splash(f.x, f.z, 0.95, (q) => { if (q !== f) this.hurt(q, n * 0.45 * m, src, { type: 'frost' }); }); }
@@ -113,7 +113,7 @@ export class Game {
     return true;
   }
   ignite(f, dps, dur, src) { if (f.gone) return; const h = this.charms.has('ember') ? 1.35 : 1; if (f.chill > 0) { f.chill = 0; } f.burnD = Math.max(f.burn > 0 ? f.burnD : 0, dps * h); f.burn = Math.max(f.burn, dur); f.burnSrc = src; }
-  chillIt(f, amt, dur, src, n) { if (f.wash > 0) return; if (f.burn > 0) { if (this.react('steam', f, src, n)) return; } if (this.charms.has('cold')) dur *= 1.5; f.chill = Math.max(f.chill, dur * (f.d.boss ? 0.6 : 1)); f.chillA = Math.max(f.chill > 0 ? f.chillA || 0 : 0, amt * (f.d.boss ? 0.55 : 1)); }
+  chillIt(f, amt, dur, src, n) { if (f.wash > 0) return; if (f.burn > 0) { if (this.react('steam', f, src, n)) return; } if (this.charms.has('cold')) dur *= 1.5; f.chillA = Math.max(f.chill > 0 ? f.chillA || 0 : 0, amt * (f.d.boss ? 0.55 : 1)); f.chill = Math.max(f.chill, dur * (f.d.boss ? 0.6 : 1)); }
   fireAt(x, z, r, dps, dur, src, o = {}) {
     if (this.omen === 'ash') dur *= 2; let blazed = false; for (const p of this.pools) if (p.tar > 0 && !(p.fire > 0) && Math.hypot(p.x - x, p.z - z) < p.r + r * 0.7) { p.fire = 3.2; p.dps = (26 + dps) * (this.charms.has('bell') ? 1.5 : 1) * (this.omen === 'thin' ? 2 : 1); p.tar = Math.min(p.tar, 3.2); p.src = src; p.bright = true; blazed = true; this.reacts.blaze = (this.reacts.blaze || 0) + 1; this.reactN++; this.score += 25; this.emit('react', { kind: 'blaze', x: p.x, y: 0.5, z: p.z }); }
     if (!blazed) this.pools.push({ id: this.id++, x, z, r, fire: dur, dps, tar: 0, src, bright: !!o.bright, pop: o.pop || 0, life: dur, y: o.y || 0 });
@@ -126,10 +126,11 @@ export class Game {
     if (this.foes.some((f) => f.gone)) this.foes = this.foes.filter((f) => !f.gone);
     if (this.phase === 'wave' && !this.queue.length && !this.foes.length) this.endWave();
   }
+  wavePay() { return 22 + this.wave * 6; }
   endWave() {
-    const g = 22 + this.wave * 6; this.gold += g; this.score += 100; this.emit('clear', { wave: this.wave, gold: g }); this.wave++;
+    const g = this.wavePay(); this.gold += g; this.score += 100; this.emit('clear', { wave: this.wave, gold: g }); this.wave++;
     if (this.wave >= this.total) { this.phase = 'won'; this.score += this.flame * 60; this.emit('won', {}); return; }
-    this.phase = 'build'; if (this.wave % 2 === 0 && this.charms.size < 6) { const left = CHARM_ORDER.filter((c) => !this.charms.has(c)); const out = []; while (out.length < 3 && left.length) out.push(left.splice(Math.floor(this.rand() * left.length), 1)[0]); this.charmOffer = out; this.emit('offer', { list: out }); }
+    this.phase = 'build'; if (Math.floor(this.wave / 2) > this.gifts && this.charms.size < 6) { this.gifts = Math.floor(this.wave / 2); const left = CHARM_ORDER.filter((c) => !this.charms.has(c)); const out = []; while (out.length < 3 && left.length) out.push(left.splice(Math.floor(this.rand() * left.length), 1)[0]); this.charmOffer = out; this.emit('offer', { list: out }); }
   }
   takeCharm(c, silent) { this.charmOffer = null; if (c === 'purse') this.gold += 90; if (c === 'timber') { this.flame += 4; this.maxFlame = Math.max(this.maxFlame, this.flame); } if (c === 'can') this.oilMax++; this.charms.add(c); this.refresh(); if (!silent) this.emit('charm', { id: c }); }
   stepSera(dt) {
@@ -160,9 +161,9 @@ export class Game {
     if (k === 'moth' || k === 'palemoth') {
       if (f.goal == null && !(f.stun > 0) && this.darkness | (k === 'palemoth')) { let b = null, bd = k === 'moth' ? 2.6 : 7; for (const p of this.posts) if (p.lit && !(f.done?.has(p.i))) { const q = Math.hypot(p.x - f.x, p.z - f.z); if (q < bd && (k === 'palemoth' || !this.safePost(p))) { bd = q; b = p; } } if (b) { f.goal = b.i; f.fx = f.x; f.fz = f.z; f.beat = 0; } }
       if (f.goal != null) { const p = this.posts[f.goal]; const orb = f.clock * 3.2, tx = p.x + Math.cos(orb) * 0.42, tz = p.z + Math.sin(orb) * 0.42, dx = tx - f.x, dz = tz - f.z, q = Math.hypot(dx, dz), m = Math.min(q, Math.max(sp, 0.001) * 1.25 * dt); f.x += dx / (q || 1) * m; f.z += dz / (q || 1) * m; f.a = Math.atan2(dx, dz); f.y += (0.35 - f.y) * dt * 3;
-        if (!p.lit) { this.backToRoad(f); return true; } if (q < 0.5 && sp > 0) { f.beat += dt; p.snuff = Math.min(1, f.beat / this.snuffTime(k === 'moth' ? 2.6 : 1.7)); if (p.snuff >= 1) { this.snuff(p, f); (f.done ||= new Set()).add(p.i); if (k === 'palemoth') { for (const t of this.towers) if (Math.hypot(t.x - f.x, t.z - f.z) < 1.9) t.blind = 3; this.emit('dust', { x: f.x, z: f.z }); f.done.size > 3 && f.done.clear(); } this.backToRoad(f); } } return true; }
+        if (!p.lit) { this.backToRoad(f); return true; } if (q < 0.5 && sp > 0) { f.beat += dt; p.snuff = Math.min(1, f.beat / this.snuffTime(k === 'moth' ? 2.6 : 1.7)); p.nag = this.t; if (p.snuff >= 1) { this.snuff(p, f); (f.done ||= new Set()).add(p.i); if (k === 'palemoth') { for (const t of this.towers) if (Math.hypot(t.x - f.x, t.z - f.z) < 1.9) t.blind = 3; this.emit('dust', { x: f.x, z: f.z }); f.done.size > 3 && f.done.clear(); } this.backToRoad(f); } } return true; }
       if (f.join) { const p = f.lane.at(f.s, f.off, P), dx = p.x - f.x, dz = p.z - f.z, q = Math.hypot(dx, dz), m = sp * 1.25 * dt; if (q <= m + 0.02) f.join = false; else { f.x += dx / q * m; f.z += dz / q * m; f.a = Math.atan2(dx, dz); return true; } } }
-    if (k === 'knave' && !(f.stun > 0)) for (const p of this.posts) if (p.lit && Math.hypot(p.x - f.x, p.z - f.z) < 1.25 && !this.safePost(p) && this.darkness) { p.snuff += dt / this.snuffTime(1.25); f.a = Math.atan2(p.x - f.x, p.z - f.z); if (p.snuff >= 1) this.snuff(p, f); return !(f.root > 0) || true; }
+    if (k === 'knave' && !(f.stun > 0)) for (const p of this.posts) if (p.lit && Math.hypot(p.x - f.x, p.z - f.z) < 1.25 && !this.safePost(p) && this.darkness) { p.snuff += dt / this.snuffTime(1.25); p.nag = this.t; f.a = Math.atan2(p.x - f.x, p.z - f.z); if (p.snuff >= 1) this.snuff(p, f); return !(f.root > 0) || true; }
     if (k === 'shaman' && f.clock > 2.1 && !(f.stun > 0)) { f.clock = 0; const n = 15 * this.hpMul(f.w) * (this.charms.has('salt') ? 0.5 : 1); let any = false; for (const q of this.foes) if (q !== f && !q.gone && !q.fake && q.hp < q.max && Math.hypot(q.x - f.x, q.z - f.z) < 1.8) { q.hp = Math.min(q.max, q.hp + n * (q.d.boss ? 2 : 1)); any = true; this.emit('heal', { foe: q }); } if (any) this.emit('song', { foe: f }); }
     if (k === 'mourner' && f.clock > (this.charms.has('salt') ? 4.4 : 2.2) && !(f.stun > 0)) { f.clock = 0; for (const q of this.foes) if (Math.hypot(q.x - f.x, q.z - f.z) < 2) { q.chill = q.root = q.tar = q.burn = q.poison = 0; q.wash = 0.8; } this.emit('bell', { foe: f }); }
     if (k === 'ironback' && f.clock > 7) { f.clock = 0; f.curl = 2.2; this.emit('curl', { foe: f }); }
@@ -207,7 +208,7 @@ export class Game {
     const t = s.tower; if (f.dodge && !f.lit) { f.dodge = 0; this.emit('dodge', { foe: f }); return; }
     if (s.kind === 'bow') { this.hurt(f, s.dmg, t); this.emit('hit', { kind: 'bow', x: f.x, y: f.y, z: f.z }); }
     if (s.kind === 'frost') { this.hurt(f, s.dmg, t, { type: 'frost' }); if (f.gone) return; f.chillN++; this.chillIt(f, 0.32 + t.level * 0.04, 2.2, t, s.dmg); if (t.branch === 'a' && f.chillN % 3 === 0 && !f.d.boss) { f.stun = Math.max(f.stun, 1.2); this.emit('freeze', { foe: f }); } this.emit('hit', { kind: 'frost', x: f.x, y: f.y, z: f.z }); }
-    if (s.kind === 'pike') { const o = { pierce: t.branch === 'b', brk: t.branch === 'b' }; this.hurt(f, s.dmg, t, o); if (f.chill > 0) this.react('shatter', f, t, s.dmg); this.emit('hit', { kind: 'pike', x: f.x, y: f.y, z: f.z }); }
+    if (s.kind === 'pike') { const o = { pierce: t.branch === 'b', brk: t.branch === 'b' }; this.hurt(f, s.dmg, t, o); if (f.chill > 0) this.react('shatter', f, t, s.dmg); this.emit('hit', { kind: 'pike', x: f.x, y: f.y, z: f.z }); if (!s.line) this.shots.push({ ...s, id: this.id++, dead: false, line: true, x: f.x, z: f.z, sx: s.sx, sz: s.sz, left: 1.7, pierce: TOWERS.pike.pierce - 1, hits: new Set([f.id]), dmg: s.dmg * 0.6, k: 1 }); }
   }
   land(s) {
     const t = s.tower, d = TOWERS[s.kind], x = s.tx, z = s.tz;
@@ -222,7 +223,7 @@ export class Game {
   useFlare() { if (this.flare.cd > 0 || this.phase !== 'wave') return false; this.flare.cd = this.flare.max; this.flare.on = 7; for (const f of this.foes) f.mark = 7; this.emit('flare'); return true; }
   powerReady(t) { return t.level >= 4 && t.pow <= 0 && this.phase === 'wave' && !(t.blind > 0); }
   usePower(t) {
-    if (!this.powerReady(t)) return false; const s = t.s, R = s.range; t.pow = 22; this.emit('power', { tower: t });
+    if (!this.powerReady(t)) return false; const s = t.s, R = s.range, near = (r, air) => this.foes.some((f) => !f.gone && f.hp > 0 && !f.buried && (air || !f.d.fly) && Math.hypot(f.x - t.x, f.z - t.z) < r + f.d.r * 0.6); if (!({ bow: () => this.pick(t, R * 1.4).length, mortar: () => this.pick(t, R * 1.4).length, frost: () => near(R * 1.2, 1), bramble: () => near(R * 1.5), spark: () => this.pick(t, R * 1.3).length, ward: () => near(R * 1.3, 1), pike: () => this.pick(t, R * 1.6).length }[t.kind]?.() ?? 1)) { this.emit('idle', { tower: t }); return false; } t.pow = 22; this.emit('power', { tower: t });
     if (t.kind === 'bow') { const l = this.pick(t, R * 1.4, 8); if (!l.length) { t.pow = 0; return false; } for (let i = 0; i < 8; i++) this.shoot(t, l[i % l.length], s.dmg * 1.5, i); }
     if (t.kind === 'mortar') { const l = this.pick(t, R * 1.4, 1); if (!l.length) { t.pow = 0; return false; } this.shoot(t, l[0], s.dmg * 3.2, 0, { r: 1.7, big: true }); }
     if (t.kind === 'frost') { this.emit('frostpulse', { tower: t, r: R * 1.2 }); this.splash(t.x, t.z, R * 1.2, (f) => { this.hurt(f, s.dmg * 2, t, { type: 'frost' }); this.chillIt(f, 0.5, 4, t, s.dmg); if (!f.d.boss) f.stun = Math.max(f.stun, 1.6); }); }
@@ -232,6 +233,18 @@ export class Game {
     if (t.kind === 'pike') { const l = this.pick(t, R * 1.6, 1); if (!l.length) { t.pow = 0; return false; } const a = Math.atan2(l[0].x - t.x, l[0].z - t.z); t.a = a; this.shots.push({ id: this.id++, kind: 'pike', tower: t, f: l[0], x: t.x, y: 0, z: t.z, sx: t.x, sz: t.z, tx: 0, tz: 0, ty: 0, t: 0, sp: 13, dmg: s.dmg * 2.6, line: true, left: 9, pierce: 99, hits: new Set(), a, k: 0.5, big: true }); }
     if (t.kind === 'cinder' || t.kind === 'cauldron') { const l = this.nearestRoad(t.x, t.z); for (let i = -3; i <= 3; i++) { const p = l.lane.at(l.s + i * 0.62, 0, {}); if (t.kind === 'cinder') this.fireAt(p.x, p.z, 0.6, s.dmg * 1.3, 5, t, { bright: true, y: p.y }); else this.pools.push({ id: this.id++, x: p.x, z: p.z, r: 0.75, tar: 7, fire: 0, src: t, poison: t.branch === 'b', grow: 0.3, y: p.y, dps: 0 }); } this.emit(t.kind === 'cinder' ? 'coal' : 'splat', { x: l.x, y: l.y, z: l.z, r: 1.6 }); }
     if (t.kind === 'muster') { t.surge = 6; this.refresh(); } return true;
+  }
+  // ---- a road can be put down between waves and picked up later
+  snap() {
+    const o = this.opt; return { v: 1, opt: { road: this.roadIndex, seed: o.seed, hard: this.hard, endless: this.endless, omen: o.omen, crew: this.crew, perks: this.perks, daily: o.daily, keepsake: o.keepsake }, wave: this.wave, gold: this.gold, flame: this.flame, maxFlame: this.maxFlame, oilMax: this.oilMax, charms: [...this.charms], offer: this.charmOffer, gifts: this.gifts, posts: this.posts.map((p) => (p.lit || p.want ? 1 : 0)), score: this.score, kills: this.kills, reacts: this.reacts, reactN: this.reactN, snuffed: this.snuffed, leaked: this.leaked, early: this.early, horn: Math.max(0, this.horn.cd), flare: Math.max(0, this.flare.cd), sera: [this.sera.x, this.sera.z], towers: this.towers.map((t) => [t.kind, t.c, t.r, t.level, t.branch, t.aim, t.spent, Math.round(t.dmg), t.kills]) };
+  }
+  static from(s) {
+    try {
+      const fin = Number.isFinite; if (s?.v !== 1 || !ROADS[s.opt.road] || !fin(s.gold) || !(s.flame > 0) || !fin(s.maxFlame) || !Array.isArray(s.opt.crew) || !s.opt.crew.length || !s.opt.crew.every((k) => TOWERS[k])) return null; const g = new Game({ ...s.opt, keepsake: null }); if (!(s.wave >= 0 && s.wave < g.total)) return null; g.opt = { ...g.opt, keepsake: s.opt.keepsake };
+      g.rand = rngOf((s.opt.seed ?? 1) * 7919 + g.roadIndex + (s.wave + 1) * 104729); for (const k of ['wave', 'gold', 'flame', 'maxFlame', 'oilMax', 'gifts', 'score', 'kills', 'reactN', 'snuffed', 'leaked', 'early']) if (fin(s[k])) g[k] = s[k]; g.reacts = { ...s.reacts }; g.charms = new Set((s.charms || []).filter((c) => CHARM_ORDER.includes(c))); const offer = (s.offer || []).filter((c) => CHARM_ORDER.includes(c)); g.charmOffer = offer.length ? offer : null; g.horn.cd = +s.horn || 0; g.flare.cd = +s.flare || 0;
+      g.posts.forEach((p, i) => { p.lit = !!s.posts?.[i]; }); if (fin(s.sera?.[0]) && fin(s.sera?.[1])) { g.sera.x = g.sera.tx = s.sera[0]; g.sera.z = g.sera.tz = s.sera[1]; }
+      for (const [kind, c, r, level, branch, aim, spent, dmg, kills] of s.towers || []) { if (!TOWERS[kind] || !g.canBuild(c, r) || !(level >= 1 && level <= 4) || level === 4 && branch !== 'a' && branch !== 'b') continue; const x = c - 7.5, z = r - 4.5, n = g.nearestRoad(x, z), t = { id: g.id++, kind, c, r, x, z, level, branch: level === 4 ? branch : null, cd: 0.25, aim: ['first', 'last', 'near', 'strong'].includes(aim) ? aim : 'first', a: Math.atan2(n.x - x, n.z - z), spent: +spent || 0, dmg: +dmg || 0, kills: +kills || 0, pow: 0, n: 0, fresh: true, surge: 0, chew: 0, blind: 0, store: 0, born: -99 }; g.towers.push(t); g.grid.set(c + ',' + r, t); } g.refresh(); return g;
+    } catch { return null; }
   }
   stars() { return this.phase !== 'won' ? 0 : 1 + (this.leaked <= 5 ? 1 : 0) + (this.leaked === 0 ? 1 : 0); }
 }
