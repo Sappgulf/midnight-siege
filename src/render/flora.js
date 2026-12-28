@@ -114,7 +114,7 @@ export function reeds(seed) {
   return s.build();
 }
 export function tuft(seed, n = 5) {
-  const bn = LOD.lite ? 2 : 3; if (LOD.lite) n--;
+  const bn = 2; if (LOD.lite) n--;
   const s = new Sculpt(seed), R = s.rand;
   for (let i = 0; i < n; i++) { const a = R() * 6.28, h = 0.13 + R() * 0.13; s.at((R() - 0.5) * 0.12, 0, (R() - 0.5) * 0.12, 0, a, 0); s.blade(LOD.lite ? 0.055 : 0.045, h, { n: bn, r: [0.15 + R() * 0.4, 0, 0], bend: 0.5, c: '#ffffff', c2: '#6a6a6a', wind: (v) => v.y * 1.3, vary: 0.1 }); s.out(); }
   return s.build();
