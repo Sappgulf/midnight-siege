@@ -2,7 +2,7 @@
 
 A tower defense in a dark wood. Eight roads, ten towers, twelve kinds of trouble and a boss who comes at midnight. Keep the lanterns lit: towers can't hit what they can't see.
 
-Play it at https://emberline-xi.vercel.app (the game used to be called Emberline, and the address stayed).
+Play it at https://midnight-siege.vercel.app. The game used to be called Emberline and lived at emberline-xi.vercel.app; `public/move.js` sends old links on and brings saved progress across, so keep that domain on the Vercel project while the script is here.
 
 ## Run it
 

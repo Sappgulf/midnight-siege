@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://emberline-xi.vercel.app/sitemap.xml
+Sitemap: https://midnight-siege.vercel.app/sitemap.xml
