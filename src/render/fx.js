@@ -23,7 +23,7 @@ class Parts {
   constructor(n, add, tex, scene, order) {
     this.n = n; this.i = 0; this.p = []; for (let i = 0; i < n; i++) this.p.push({ life: 0 }); const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
     this.aP = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); this.aC = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); this.aS = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', this.aP); g.setAttribute('aC', this.aC); g.setAttribute('aS', this.aS); this.geo = g;
-    const m = new THREE.ShaderMaterial({ uniforms: { t: { value: tex } }, vertexShader: VS, fragmentShader: `uniform sampler2D t; varying vec2 vUv; varying vec4 vC; void main(){ vec4 c=texture2D(t,vUv); float a=c.a*c.r*vC.a; if(a<.004) discard; gl_FragColor=${add ? 'vec4(vC.rgb*a,1.)' : 'vec4(vC.rgb,a)'}; }`, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const m = new THREE.ShaderMaterial({ uniforms: { t: { value: tex } }, vertexShader: VS, fragmentShader: `uniform sampler2D t; varying vec2 vUv; varying vec4 vC; void main(){ vec4 c=texture2D(t,vUv); float a=clamp(c.a*c.r*vC.a,0.,1.); if(!(a>=.004)) discard; gl_FragColor=${add ? 'vec4(vC.rgb*a,1.)' : 'vec4(vC.rgb,a)'}; }`, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
     if (add) { m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; } this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; scene.add(this.mesh);
   }
   add(o) { const p = this.p[this.i]; this.i = (this.i + 1) % this.n; Object.assign(p, { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, drag: 0, s0: 0.1, s1: 0, life: 1, max: o.life || 1, r: 1, gr: 1, b: 1, a: 1, spr: 0, rot: 0, vr: 0, fade: 1, sway: 0 }, o); p.max = p.life; }
@@ -47,7 +47,7 @@ class Marks {
         else if(k<4.5){ vec2 q=abs(vP); float b=max(q.x,q.y); float cr=step(.6,min(q.x,q.y)+.0)*smoothstep(.98,.92,b)*smoothstep(.76,.84,b); float dt=smoothstep(.2,.12,d); o=vec4(vC.rgb,(vK.y>.5?cr+smoothstep(1.,.9,b)*.18:dt*.8)*vC.a); }
         else if(k<5.9){ float r=d+(n(vW*4.)-.5)*.5; o=vec4(.02,.012,.01,smoothstep(1.,.3,r)*.75*vC.a); }
         else { vec2 q=vP; float a=min(abs(q.x-q.y),abs(q.x+q.y)); o=vec4(vC.rgb,smoothstep(.2,.12,a)*step(d,.8)*vC.a); }
-        if(o.a<.004) discard; gl_FragColor=o; }`, transparent: false, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+        if(!(o.a>=.004)) discard; o=vec4(max(o.rgb,vec3(0.)),min(o.a,1.)); gl_FragColor=o; }`, transparent: false, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = -9; scene.add(this.mesh);
   }
   begin() { this.k = 0; } add(kind, x, z, r, c, a = 1, v = 0, y = 0.03) { if (this.k >= this.n) return; const i = this.k++; this.aP.setXYZW(i, x, y, z, r); this.aC.setXYZW(i, c.r, c.g, c.b, a); this.aK.setXY(i, kind, v); } end() { this.geo.instanceCount = this.k; this.aP.needsUpdate = this.aC.needsUpdate = this.aK.needsUpdate = true; }

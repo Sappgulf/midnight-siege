@@ -106,7 +106,7 @@ vec3 outgoingLight;
   outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + mix(alb, vec3(dot(alb, vec3(0.33))), 0.22) * warm;
   float rim = pow(clamp(1.0 - dot(nW, vW), 0.0, 1.0), 3.2) * (0.35 + 0.65 * clamp(nW.y * 0.6 + 0.55, 0.0, 1.0));
   outgoingLight += uRim * rim * RIM * (0.25 + alb * 1.5);
-  outgoingLight += alb * vGlow * uGlow * 3.4;
+  outgoingLight += alb * max(vGlow, 0.0) * uGlow * 3.4;
   #ifdef CREATURE
     outgoingLight = mix(outgoingLight, vHue.rgb * (0.25 + dot(outgoingLight, vec3(0.9))), vHue.a);
     outgoingLight += vec3(1.0, 0.82, 0.6) * vFlash;
@@ -115,6 +115,8 @@ vec3 outgoingLight;
   float edge = smoothstep(uMistR.z, uMistR.w, pow(pow(abs(e.x), 3.0) + pow(abs(e.y), 3.0), 0.3333));
   float low = edge * (0.62 + 0.38 * exp(-max(vWp.y, 0.0) * 0.5));
   outgoingLight = mix(outgoingLight, uMist, clamp(low, 0.0, 1.0) * uMistOn);
+  // edge samples can fall just outside a triangle; one bad value there would bloom across the whole picture
+  outgoingLight = vec3(outgoingLight.r > 0.0 ? min(outgoingLight.r, 24.0) : 0.0, outgoingLight.g > 0.0 ? min(outgoingLight.g, 24.0) : 0.0, outgoingLight.b > 0.0 ? min(outgoingLight.b, 24.0) : 0.0);
 }
 `;
 
@@ -130,7 +132,7 @@ export function paint(opts = {}) {
       .replace('#include <project_vertex>', vWorld + '\nvGlow = aFx.x;\n#ifdef CREATURE\nvHue = aHue; vFlash = aAnim.y;\n#endif\n');
     s.fragmentShader = d + `#define RIM ${rim.toFixed(2)}\n` + s.fragmentShader
       .replace('#include <common>', fHead + extraHead)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + extraFrag)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + extraFrag + '\ndiffuseColor.rgb = max(diffuseColor.rgb, vec3(0.0));')
       .replace('#include <normal_fragment_maps>', bump ? `
         { vec2 px = vec2(1.0 / 2048.0, 1.0 / 1463.0); float h0 = texture2D(map, vMapUv).a, hx = texture2D(map, vMapUv + vec2(px.x, 0.0)).a, hy = texture2D(map, vMapUv + vec2(0.0, px.y)).a;
           vec3 bn = vec3(h0 - hx, 0.0, h0 - hy) * 2.6; normal = normalize(normal + (viewMatrix * vec4(bn, 0.0)).xyz); }` : '')
