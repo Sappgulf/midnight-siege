@@ -7,7 +7,7 @@ const code = readFileSync(new URL('../public/move.js', import.meta.url), 'utf8')
 const KEY = 'midnight-siege.v1';
 const saveWith = (stars, extra = {}) => JSON.stringify({ v: 1, stars, hard: {}, marks: 0, keeps: [], endless: {}, daily: {}, ...extra });
 
-function visit(url, data = {}, { framed = false, ua = 'Mozilla/5.0', blocked = false } = {}) {
+function visit(url, data = {}, { framed = false, ua = 'Mozilla/5.0', blocked = false, from = '' } = {}) {
   const u = new URL(url), went = [], posted = [], listeners = {};
   const window = {
     location: { origin: u.origin, pathname: u.pathname, search: u.search, hash: u.hash, replace: (to) => went.push(to), reload: () => went.push('reload') },
@@ -16,13 +16,14 @@ function visit(url, data = {}, { framed = false, ua = 'Mozilla/5.0', blocked = f
     history: { replaceState: (_s, _t, to) => went.push('clean ' + to) },
     parent: { postMessage: (message, to) => posted.push({ message, to }) },
     addEventListener: (type, fn) => { listeners[type] = fn; }, removeEventListener: (type) => { delete listeners[type]; },
-    document: { createElement: () => ({ contentWindow: {}, remove() {} }), addEventListener: (_t, fn) => fn(), body: { appendChild: (el) => { window.asked = el; } } },
+    document: { referrer: from, createElement: () => ({ contentWindow: {}, remove() {} }), addEventListener: (_t, fn) => fn(), body: { appendChild: (el) => { window.asked = el; } } },
   };
   window.self = window; window.top = framed ? {} : window;
   vm.runInNewContext(code, { window });
   return { window, data, went, posted, listeners };
 }
-const follow = (to, data, opts) => visit(to, data, opts);
+// The browser names the page that sent it on.
+const follow = (to, data, opts) => visit(to, data, { from: `${OLD}/`, ...opts });
 
 test('an old link sends the player on with their progress, and it arrives', () => {
   const old = { [KEY]: saveWith({ 'low-road': 3 }, { marks: 3 }) }, there = {};
@@ -35,7 +36,7 @@ test('an old link sends the player on with their progress, and it arrives', () =
 test('a first visit to the new address asks the old one once, then comes back', () => {
   const there = {}, old = { [KEY]: saveWith({ 'low-road': 2 }) };
   const a = visit(`${NEW}/`, there);
-  assert.equal(a.went[0], `${OLD}/move.html?bring`);
+  assert.ok(a.went[0].startsWith(`${OLD}/move.html?bring=`), a.went[0]);
   const b = follow(a.went[0], old);
   assert.ok(b.went[0].startsWith(`${NEW}/#save=`), b.went[0]);
   follow(b.went[0], there);
@@ -49,6 +50,21 @@ test('a new player is asked about once and never looped', () => {
   assert.deepEqual(visit(b.went[0], {}, { blocked: true }).went, ['clean /']);
   assert.deepEqual(visit(`${NEW}/`, {}, { blocked: true }).went, []);
   assert.deepEqual(visit(`${NEW}/`, {}, { ua: 'Googlebot/2.1' }).went, []);
+});
+
+test('a link made by someone else brings nothing', () => {
+  const forged = `${NEW}/#save=${encodeURIComponent(JSON.stringify({ a: saveWith({ 'low-road': 3 }, { marks: 9999 }), b: null }))}`;
+  for (const [url, from] of [[forged, ''], [forged, 'https://elsewhere.example/'], [`${forged}&k=guess`, ''], [forged, `${OLD}.elsewhere.example/`]]) {
+    const there = {}; const v = visit(url, there, { from });
+    assert.deepEqual(v.went, ['clean /'], from); assert.deepEqual(there, {}, from);
+  }
+});
+
+test('the answer to our own question is taken even when the browser hides where it came from', () => {
+  const there = {}, old = { [KEY]: saveWith({ 'low-road': 2 }) };
+  const b = follow(visit(`${NEW}/`, there).went[0], old);
+  visit(b.went[0], there);
+  assert.equal(there[KEY], old[KEY]);
 });
 
 test('a save that is further along is never replaced', () => {
