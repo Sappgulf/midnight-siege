@@ -4,6 +4,8 @@ A tower defense in a dark wood. Eight roads, ten towers, twelve kinds of trouble
 
 Play it at https://midnight-siege.vercel.app. The game used to be called Emberline and lived at emberline-xi.vercel.app; `public/move.js` sends old links on and brings saved progress across, so keep that domain on the Vercel project while the script is here.
 
+About the game: https://austinmadeit.com/projects/midnight-siege
+
 ## Run it
 
 ```bash
