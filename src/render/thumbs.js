@@ -1,0 +1,15 @@
+// Portraits of the crew and the pack, taken from the real models.
+import * as THREE from 'three';
+import { paint, U } from './materials.js';
+import { towerModel } from './structures.js';
+import { foeModel, FOE_KINDS, BOSS_KINDS } from './foes.js';
+import { TOWER_ORDER } from '../sim/data.js';
+import { sera } from './structures.js';
+export function portraits(gl, size = 176) {
+  const out = {}, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 40), rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 }), buf = new Uint8Array(size * size * 4); const sun = new THREE.DirectionalLight('#ffd9a0', 4.2); sun.position.set(-2, 3, 3); const back = new THREE.DirectionalLight('#7fa8ff', 3); back.position.set(3, 2, -3); scene.add(sun, back, new THREE.HemisphereLight('#a8b4e0', '#4a3a3a', 2.3));
+  const mat = paint({ name: 'thumb', rim: 1.2 }), cm = paint({ creature: true, name: 'thumbc', rim: 1.4 }), cv = document.createElement('canvas'); cv.width = cv.height = size; const cx = cv.getContext('2d'), keep = [U.uMistOn.value, U.uFieldGain.value, U.uRim.value.clone()]; U.uMistOn.value = 0; U.uFieldGain.value = 0; U.uRim.value.set(0.35, 0.45, 0.7); const old = gl.getRenderTarget();
+  const snap = (key, meshes, yaw = 0.55) => { const g = new THREE.Group(); meshes.forEach((m) => { m.frustumCulled = false; g.add(m); }); g.rotation.y = yaw; scene.add(g); const b = new THREE.Box3(); meshes.forEach((m) => { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(m.isInstancedMesh ? new THREE.Matrix4() : m.matrix)); }); const c = b.getCenter(new THREE.Vector3()), r = Math.max(b.max.y - b.min.y, (b.max.x - b.min.x) * 0.95, (b.max.z - b.min.z) * 0.8) * 0.56; c.x = 0; c.z = 0; const d = r / Math.tan(0.21); cam.position.set(0, c.y + d * 0.42, d * 0.92); cam.lookAt(c); gl.setRenderTarget(rt); gl.setClearColor(0, 0); gl.clear(); gl.render(scene, cam); gl.readRenderTargetPixels(rt, 0, 0, size, size, buf); const im = cx.createImageData(size, size); for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const s = ((size - 1 - y) * size + x) * 4, t = (y * size + x) * 4, a = buf[s + 3]; for (let k = 0; k < 3; k++) im.data[t + k] = 255 * Math.min(1, Math.pow(buf[s + k] / 255, 0.52)); im.data[t + 3] = a; } cx.putImageData(im, 0, 0); out[key] = cv.toDataURL(); scene.remove(g); };
+  const inst = (geo) => { const g = geo.clone(); g.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array([1, 0, 0, 0.4]), 4)); g.setAttribute('aHue', new THREE.InstancedBufferAttribute(new Float32Array(4), 4)); const m = new THREE.InstancedMesh(g, cm, 1); m.setMatrixAt(0, new THREE.Matrix4()); return m; };
+  for (const k of TOWER_ORDER) { const m = towerModel(k, 2); snap(k, [new THREE.Mesh(m.base, mat), new THREE.Mesh(m.head, mat)]); } for (const k of [...FOE_KINDS, ...BOSS_KINDS]) snap(k, [inst(foeModel(k))]); snap('sera', [inst(sera())], 0.4);
+  gl.setRenderTarget(old); [U.uMistOn.value, U.uFieldGain.value] = keep; U.uRim.value.copy(keep[2]); rt.dispose(); return out;
+}
